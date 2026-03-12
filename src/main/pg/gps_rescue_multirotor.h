@@ -47,6 +47,9 @@ typedef struct gpsRescue_s {
     uint8_t  disarmThreshold;
     uint8_t  pitchCutoffHz;
     uint8_t  imuYawGain;
+    uint8_t  smartRthEnabled;
+    uint8_t  smartRthSafetyMargin;  // percentage above estimate (e.g., 20 = 1.2x multiplier)
+    uint16_t smartRthMinHomeDist;   // meters, minimum distance before Smart RTH activates
 } gpsRescueConfig_t;
 
 PG_DECLARE(gpsRescueConfig_t, gpsRescueConfig);

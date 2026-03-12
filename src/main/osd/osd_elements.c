@@ -1262,6 +1262,31 @@ static void osdElementEfficiency(osdElementParms_t *element)
         tfp_sprintf(element->buff, "----%c/%c", SYM_MAH, unitSymbol);
     }
 }
+
+#if defined(USE_GPS_RESCUE)
+static void osdElementMahToHome(osdElementParms_t *element)
+{
+    const uint16_t mahToHome = gpsRescueGetMahToHome();
+    if (mahToHome == 0 || !ARMING_FLAG(ARMED) || !STATE(GPS_FIX)) {
+        tfp_sprintf(element->buff, "%c----", SYM_MAH);
+        CLR_BLINK(element->item);
+    } else {
+        const int32_t mahRemaining = batteryConfig()->batteryCapacity - getMAhDrawn();
+        const uint16_t safetyMargin = gpsRescueConfig()->smartRthSafetyMargin;
+        const uint32_t mahNeeded = (uint32_t)mahToHome * (100 + safetyMargin) / 100;
+        if (mahRemaining <= (int32_t)mahNeeded) {
+            element->attr = DISPLAYPORT_SEVERITY_CRITICAL;
+            SET_BLINK(element->item);
+        } else if (mahRemaining <= (int32_t)(mahNeeded * 3 / 2)) {
+            element->attr = DISPLAYPORT_SEVERITY_WARNING;
+            CLR_BLINK(element->item);
+        } else {
+            CLR_BLINK(element->item);
+        }
+        tfp_sprintf(element->buff, "%c%4d", SYM_MAH, mahToHome);
+    }
+}
+#endif // USE_GPS_RESCUE
 #endif // USE_GPS
 
 #ifdef USE_GPS_LAP_TIMER
@@ -2096,6 +2121,9 @@ const osdElementDrawFn osdElementDrawFunction[OSD_ITEM_COUNT] = {
 #ifdef USE_RANGEFINDER
     [OSD_LIDAR_DIST]              = osdElementLidarDist,
 #endif
+#ifdef USE_GPS_RESCUE
+    [OSD_MAH_TO_HOME]             = osdElementMahToHome,
+#endif
 };
 
 // Define the mapping between the OSD element id and the function to draw its background (static part)
@@ -2148,6 +2176,9 @@ void osdAddActiveElements(void)
         osdAddActiveElement(OSD_HOME_DIR);
         osdAddActiveElement(OSD_FLIGHT_DIST);
         osdAddActiveElement(OSD_EFFICIENCY);
+#ifdef USE_GPS_RESCUE
+        osdAddActiveElement(OSD_MAH_TO_HOME);
+#endif
     }
 #endif // GPS
 

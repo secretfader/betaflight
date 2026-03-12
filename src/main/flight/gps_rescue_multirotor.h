@@ -57,5 +57,7 @@ bool gpsRescueIsAvailable(void);
 bool gpsRescueIsDisabled(void);
 bool gpsRescueDisableMag(void);
 float gpsRescueGetImuYawCogGain(void);
+bool gpsRescueSmartRthTriggered(void);
+uint16_t gpsRescueGetMahToHome(void);
 
 #endif // !USE_WING

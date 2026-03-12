@@ -49,6 +49,7 @@
 #include "rx/rx.h"
 #include "pg/autopilot.h"
 #include "sensors/acceleration.h"
+#include "sensors/battery.h"
 
 #include "gps_rescue.h"
 
@@ -131,6 +132,108 @@ static pt3Filter_t velocityUpsampleLpf;
 
 rescueState_s rescueState;
 
+static bool smartRthTriggered = false;
+static uint8_t smartRthTriggerCount = 0;
+static timeMs_t smartRthOverrideCooldownEnd = 0;
+static uint16_t cachedMahToHome = 0;
+static pt1Filter_t smartRthAmperageLpf;
+
+#define SMART_RTH_TRIGGER_THRESHOLD     5   // consecutive GPS cycles before triggering (~5s at 1Hz GPS)
+#define SMART_RTH_COOLDOWN_MS       30000   // 30s cooldown after pilot override
+#define SMART_RTH_AMPERAGE_CUTOFF_HZ  0.5f  // low-pass filter cutoff for amperage smoothing
+
+static uint16_t estimateMahToHome(void)
+{
+    if (!STATE(GPS_FIX) || !STATE(GPS_FIX_HOME)) {
+        return 0;
+    }
+    if (!isAmperageConfigured() || batteryConfig()->batteryCapacity == 0) {
+        return 0;
+    }
+
+    const float distanceCm = (float)GPS_distanceToHomeCm;
+    const float groundSpeedCmS = (float)gpsRescueConfig()->groundSpeedCmS;
+    if (groundSpeedCmS < 1.0f) {
+        return 0;
+    }
+
+    // Time to fly home
+    const float flyHomeTimeSec = distanceCm / groundSpeedCmS;
+
+    // Time for altitude changes
+    const float currentAltCm = getAltitudeCm();
+    const float returnAltCm = gpsRescueConfig()->returnAltitudeM * 100.0f;
+    const float climbCm = fmaxf(0.0f, returnAltCm - currentAltCm);
+    const float climbTimeSec = (gpsRescueConfig()->ascendRate > 0)
+        ? climbCm / (float)gpsRescueConfig()->ascendRate
+        : 0.0f;
+    const float descentTimeSec = (gpsRescueConfig()->descendRate > 0)
+        ? returnAltCm / (float)gpsRescueConfig()->descendRate
+        : 0.0f;
+
+    const float totalTimeSec = flyHomeTimeSec + climbTimeSec + descentTimeSec;
+
+    // Use filtered amperage (centiamps -> amps)
+    const float amperageA = pt1FilterApply(&smartRthAmperageLpf, (float)getAmperage()) / 100.0f;
+    if (amperageA <= 0.0f) {
+        return 0;
+    }
+
+    // mAh = amps * hours = amps * (seconds / 3600)
+    const float mahEstimate = amperageA * (totalTimeSec / 3600.0f);
+
+    return (uint16_t)lrintf(fminf(mahEstimate, 65535.0f));
+}
+
+static void smartRthEvaluate(void)
+{
+    if (!gpsRescueConfig()->smartRthEnabled) {
+        return;
+    }
+    if (!ARMING_FLAG(ARMED) || rescueState.phase != RESCUE_IDLE) {
+        smartRthTriggerCount = 0;
+        return;
+    }
+    if (smartRthTriggered) {
+        return; // already triggered, nothing to re-evaluate
+    }
+
+    // Respect cooldown after pilot override
+    if (millis() < smartRthOverrideCooldownEnd) {
+        return;
+    }
+
+    // Must be far enough from home
+    if (GPS_distanceToHome < gpsRescueConfig()->smartRthMinHomeDist) {
+        smartRthTriggerCount = 0;
+        return;
+    }
+
+    // Must have rescue available (enough sats, etc.)
+    if (!rescueState.isAvailable) {
+        smartRthTriggerCount = 0;
+        return;
+    }
+
+    cachedMahToHome = estimateMahToHome();
+    if (cachedMahToHome == 0) {
+        smartRthTriggerCount = 0;
+        return;
+    }
+
+    const int32_t mahRemaining = batteryConfig()->batteryCapacity - getMAhDrawn();
+    const uint32_t mahNeeded = (uint32_t)cachedMahToHome * (100 + gpsRescueConfig()->smartRthSafetyMargin) / 100;
+
+    if (mahRemaining <= (int32_t)mahNeeded) {
+        smartRthTriggerCount++;
+        if (smartRthTriggerCount >= SMART_RTH_TRIGGER_THRESHOLD) {
+            smartRthTriggered = true;
+        }
+    } else {
+        smartRthTriggerCount = 0;
+    }
+}
+
 void gpsRescueInit(void)
 {
     float cutoffHz, gain;
@@ -142,6 +245,14 @@ void gpsRescueInit(void)
     cutoffHz *= 4.0f;
     gain = pt3FilterGain(cutoffHz, taskIntervalSeconds);
     pt3FilterInit(&velocityUpsampleLpf, gain);
+
+    // Smart RTH amperage filter - use 1Hz GPS data rate for filter interval
+    const float smartRthGain = pt1FilterGain(SMART_RTH_AMPERAGE_CUTOFF_HZ, 1.0f);
+    pt1FilterInit(&smartRthAmperageLpf, smartRthGain);
+    smartRthTriggered = false;
+    smartRthTriggerCount = 0;
+    smartRthOverrideCooldownEnd = 0;
+    cachedMahToHome = 0;
 }
 
 static void rescueStart(void)
@@ -692,6 +803,12 @@ void gpsRescueUpdate(void)
     bool newGpsData = gpsHasNewData(&gpsStamp);
 
     if (!FLIGHT_MODE(GPS_RESCUE_MODE)) {
+        // Detect pilot override of Smart RTH
+        if (smartRthTriggered) {
+            smartRthTriggered = false;
+            smartRthTriggerCount = 0;
+            smartRthOverrideCooldownEnd = millis() + SMART_RTH_COOLDOWN_MS;
+        }
         rescueStop(); // sets phase to RESCUE_IDLE; does nothing else.  RESCUE_IDLE tasks still run.
     } else if (FLIGHT_MODE(GPS_RESCUE_MODE) && rescueState.phase == RESCUE_IDLE) {
         rescueStart(); // sets phase to rescue_initialise if we enter GPS Rescue mode while idle
@@ -711,6 +828,10 @@ void gpsRescueUpdate(void)
         // in Idle phase = NOT in GPS Rescue
         // update the return altitude and descent distance values, to have valid settings immediately they are needed
         setReturnAltitude(newGpsData);
+        // Smart RTH: evaluate battery vs distance on each GPS update cycle
+        if (newGpsData) {
+            smartRthEvaluate();
+        }
         break;
         // sanity checks are bypassed in IDLE mode; instead, failure state is always initialised to HEALTHY
         // target altitude is always set to current altitude.
@@ -877,6 +998,16 @@ bool gpsRescueIsDisabled(void)
 // used for OSD warning, needs review
 {
     return (!STATE(GPS_FIX_HOME));
+}
+
+bool gpsRescueSmartRthTriggered(void)
+{
+    return smartRthTriggered;
+}
+
+uint16_t gpsRescueGetMahToHome(void)
+{
+    return cachedMahToHome;
 }
 
 #ifdef USE_MAG

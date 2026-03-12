@@ -1156,6 +1156,10 @@ const clivalue_t valueTable[] = {
     { PARAM_NAME_GPS_RESCUE_ALLOW_ARMING_WITHOUT_FIX, VAR_UINT8  | MASTER_VALUE | MODE_LOOKUP, .config.lookup = { TABLE_OFF_ON }, PG_GPS_RESCUE, offsetof(gpsRescueConfig_t, allowArmingWithoutFix) },
 
     { PARAM_NAME_GPS_RESCUE_YAW_P,           VAR_UINT8  | MASTER_VALUE, .config.minmaxUnsigned = { 0, 200 }, PG_GPS_RESCUE, offsetof(gpsRescueConfig_t, yawP) },
+
+    { PARAM_NAME_GPS_RESCUE_SMART_RTH,           VAR_UINT8  | MASTER_VALUE | MODE_LOOKUP, .config.lookup = { TABLE_OFF_ON }, PG_GPS_RESCUE, offsetof(gpsRescueConfig_t, smartRthEnabled) },
+    { PARAM_NAME_GPS_RESCUE_SMART_RTH_MARGIN,    VAR_UINT8  | MASTER_VALUE, .config.minmaxUnsigned = { 10, 100 }, PG_GPS_RESCUE, offsetof(gpsRescueConfig_t, smartRthSafetyMargin) },
+    { PARAM_NAME_GPS_RESCUE_SMART_RTH_MIN_DIST,  VAR_UINT16 | MASTER_VALUE, .config.minmaxUnsigned = { 10, 2000 }, PG_GPS_RESCUE, offsetof(gpsRescueConfig_t, smartRthMinHomeDist) },
 #endif // !USE_WING
 #endif // USE_GPS_RESCUE
 
@@ -1718,6 +1722,10 @@ const clivalue_t valueTable[] = {
     { PARAM_NAME_OSD_NAV_MAP_CENTRE,      VAR_UINT8  | MASTER_VALUE, .config.minmaxUnsigned = { 0, OSD_NAV_MAP_CENTRE_COUNT - 1 }, PG_OSD_NAV_MAP_CONFIG, offsetof(osdNavMapConfig_t, centre) },
     { PARAM_NAME_OSD_NAV_MAP_MIN_SCALE_M, VAR_UINT16 | MASTER_VALUE, .config.minmaxUnsigned = { 20, 5000 },                        PG_OSD_NAV_MAP_CONFIG, offsetof(osdNavMapConfig_t, minScaleM) },
 #endif // USE_OSD_NAV_MAP
+
+#ifdef USE_GPS_RESCUE
+    { "osd_mah_to_home_pos",        VAR_UINT16  | MASTER_VALUE, .config.minmaxUnsigned = { 0, OSD_POSCFG_MAX }, PG_OSD_ELEMENT_CONFIG, offsetof(osdElementConfig_t, item_pos[OSD_MAH_TO_HOME]) },
+#endif //USE_GPS_RESCUE
 #endif // end of #ifdef USE_OSD
 
 // PG_SYSTEM_CONFIG

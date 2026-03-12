@@ -294,6 +294,11 @@
 #define PARAM_NAME_GPS_RESCUE_ALLOW_ARMING_WITHOUT_FIX "gps_rescue_allow_arming_without_fix"
 
 #define PARAM_NAME_GPS_RESCUE_YAW_P "gps_rescue_yaw_p"
+
+#define PARAM_NAME_GPS_RESCUE_SMART_RTH "gps_rescue_smart_rth"
+#define PARAM_NAME_GPS_RESCUE_SMART_RTH_MARGIN "gps_rescue_smart_rth_margin"
+#define PARAM_NAME_GPS_RESCUE_SMART_RTH_MIN_DIST "gps_rescue_smart_rth_min_dist"
+
 #endif // USE_GPS_RESCUE
 
 #ifdef USE_GPS_LAP_TIMER

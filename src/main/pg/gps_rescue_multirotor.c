@@ -49,6 +49,10 @@ PG_RESET_TEMPLATE(gpsRescueConfig_t, gpsRescueConfig,
     .allowArmingWithoutFix = false,
 
     .yawP = 20,
+
+    .smartRthEnabled = false,
+    .smartRthSafetyMargin = 20,
+    .smartRthMinHomeDist = 50,
 );
 
 #endif // USE_GPS_RESCUE

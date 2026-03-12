@@ -49,5 +49,7 @@ bool gpsRescueIsConfigured(void);
 bool gpsRescueIsAvailable(void);
 bool gpsRescueIsHeadingOK(void);
 bool gpsRescueIsOK(void);
+bool gpsRescueSmartRthTriggered(void);
+uint16_t gpsRescueGetMahToHome(void);
 
 #endif // !USE_WING

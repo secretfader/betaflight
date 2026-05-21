@@ -31,7 +31,7 @@
 
 #include "gps_rescue.h"
 
-PG_REGISTER_WITH_RESET_TEMPLATE(gpsRescueConfig_t, gpsRescueConfig, PG_GPS_RESCUE, 7);
+PG_REGISTER_WITH_RESET_TEMPLATE(gpsRescueConfig_t, gpsRescueConfig, PG_GPS_RESCUE, 8);
 
 PG_RESET_TEMPLATE(gpsRescueConfig_t, gpsRescueConfig,
 
@@ -60,7 +60,13 @@ PG_RESET_TEMPLATE(gpsRescueConfig_t, gpsRescueConfig,
     .yawP = 20,
 
     .useMag = GPS_RESCUE_USE_MAG,
-    .imuYawGain = 10
+    .imuYawGain = 10,
+
+#ifdef USE_GPS_RESCUE_SMART_RTH
+    .smartRthEnabled = false,
+    .smartRthSafetyMargin = 20,
+    .smartRthMinHomeDist = 50,
+#endif
 );
 
 #endif // USE_GPS_RESCUE

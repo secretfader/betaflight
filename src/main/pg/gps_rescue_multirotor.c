@@ -62,9 +62,11 @@ PG_RESET_TEMPLATE(gpsRescueConfig_t, gpsRescueConfig,
     .useMag = GPS_RESCUE_USE_MAG,
     .imuYawGain = 10,
 
+#ifdef USE_GPS_RESCUE_SMART_RTH
     .smartRthEnabled = false,
     .smartRthSafetyMargin = 20,
-    .smartRthMinHomeDist = 50
+    .smartRthMinHomeDist = 50,
+#endif
 );
 
 #endif // USE_GPS_RESCUE

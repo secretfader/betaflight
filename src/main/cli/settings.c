@@ -1219,9 +1219,11 @@ const clivalue_t valueTable[] = {
     { PARAM_NAME_GPS_RESCUE_USE_MAG,         VAR_UINT8  | MASTER_VALUE | MODE_LOOKUP, .config.lookup = { TABLE_OFF_ON }, PG_GPS_RESCUE, offsetof(gpsRescueConfig_t, useMag) },
 #endif // USE_MAG
 
+#ifdef USE_GPS_RESCUE_SMART_RTH
     { PARAM_NAME_GPS_RESCUE_SMART_RTH,           VAR_UINT8  | MASTER_VALUE | MODE_LOOKUP, .config.lookup = { TABLE_OFF_ON }, PG_GPS_RESCUE, offsetof(gpsRescueConfig_t, smartRthEnabled) },
     { PARAM_NAME_GPS_RESCUE_SMART_RTH_MARGIN,    VAR_UINT8  | MASTER_VALUE, .config.minmaxUnsigned = { 10, 100 }, PG_GPS_RESCUE, offsetof(gpsRescueConfig_t, smartRthSafetyMargin) },
     { PARAM_NAME_GPS_RESCUE_SMART_RTH_MIN_DIST,  VAR_UINT16 | MASTER_VALUE, .config.minmaxUnsigned = { 10, 2000 }, PG_GPS_RESCUE, offsetof(gpsRescueConfig_t, smartRthMinHomeDist) },
+#endif
 #endif // !USE_WING
 #endif // USE_GPS_RESCUE
 
@@ -1763,9 +1765,9 @@ const clivalue_t valueTable[] = {
 #ifdef USE_RANGEFINDER
     { "osd_lidar_dist_pos",         VAR_UINT16  | MASTER_VALUE, .config.minmaxUnsigned = { 0, OSD_POSCFG_MAX }, PG_OSD_ELEMENT_CONFIG, offsetof(osdElementConfig_t, item_pos[OSD_LIDAR_DIST]) },
 #endif //USE_RANGEFINDER
-#ifdef USE_GPS_RESCUE
+#ifdef USE_GPS_RESCUE_SMART_RTH
     { "osd_mah_to_home_pos",        VAR_UINT16  | MASTER_VALUE, .config.minmaxUnsigned = { 0, OSD_POSCFG_MAX }, PG_OSD_ELEMENT_CONFIG, offsetof(osdElementConfig_t, item_pos[OSD_MAH_TO_HOME]) },
-#endif //USE_GPS_RESCUE
+#endif //USE_GPS_RESCUE_SMART_RTH
 #endif // end of #ifdef USE_OSD
 
 // PG_SYSTEM_CONFIG

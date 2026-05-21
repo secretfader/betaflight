@@ -132,6 +132,7 @@ static pt3Filter_t velocityUpsampleLpf;
 
 rescueState_s rescueState;
 
+#ifdef USE_GPS_RESCUE_SMART_RTH
 static bool smartRthTriggered = false;
 static uint8_t smartRthTriggerCount = 0;
 static timeMs_t smartRthOverrideCooldownEnd = 0;
@@ -233,6 +234,7 @@ static void smartRthEvaluate(void)
         smartRthTriggerCount = 0;
     }
 }
+#endif // USE_GPS_RESCUE_SMART_RTH
 
 void gpsRescueInit(void)
 {
@@ -246,12 +248,14 @@ void gpsRescueInit(void)
     gain = pt3FilterGain(cutoffHz, taskIntervalSeconds);
     pt3FilterInit(&velocityUpsampleLpf, gain);
 
+#ifdef USE_GPS_RESCUE_SMART_RTH
     // Smart RTH amperage filter - use 1Hz GPS data rate for filter interval
     const float smartRthGain = pt1FilterGain(SMART_RTH_AMPERAGE_CUTOFF_HZ, 1.0f);
     pt1FilterInit(&smartRthAmperageLpf, smartRthGain);
     smartRthTriggered = false;
     smartRthTriggerCount = 0;
     smartRthOverrideCooldownEnd = 0;
+#endif
     cachedMahToHome = 0;
 }
 
@@ -803,12 +807,14 @@ void gpsRescueUpdate(void)
     bool newGpsData = gpsHasNewData(&gpsStamp);
 
     if (!FLIGHT_MODE(GPS_RESCUE_MODE)) {
+#ifdef USE_GPS_RESCUE_SMART_RTH
         // Detect pilot override of Smart RTH
         if (smartRthTriggered) {
             smartRthTriggered = false;
             smartRthTriggerCount = 0;
             smartRthOverrideCooldownEnd = millis() + SMART_RTH_COOLDOWN_MS;
         }
+#endif
         rescueStop(); // sets phase to RESCUE_IDLE; does nothing else.  RESCUE_IDLE tasks still run.
     } else if (FLIGHT_MODE(GPS_RESCUE_MODE) && rescueState.phase == RESCUE_IDLE) {
         rescueStart(); // sets phase to rescue_initialise if we enter GPS Rescue mode while idle
@@ -828,10 +834,12 @@ void gpsRescueUpdate(void)
         // in Idle phase = NOT in GPS Rescue
         // update the return altitude and descent distance values, to have valid settings immediately they are needed
         setReturnAltitude(newGpsData);
+#ifdef USE_GPS_RESCUE_SMART_RTH
         // Smart RTH: evaluate battery vs distance on each GPS update cycle
         if (newGpsData) {
             smartRthEvaluate();
         }
+#endif
         break;
         // sanity checks are bypassed in IDLE mode; instead, failure state is always initialised to HEALTHY
         // target altitude is always set to current altitude.
@@ -1000,6 +1008,7 @@ bool gpsRescueIsDisabled(void)
     return (!STATE(GPS_FIX_HOME));
 }
 
+#ifdef USE_GPS_RESCUE_SMART_RTH
 bool gpsRescueSmartRthTriggered(void)
 {
     return smartRthTriggered;
@@ -1009,6 +1018,7 @@ uint16_t gpsRescueGetMahToHome(void)
 {
     return cachedMahToHome;
 }
+#endif
 
 #ifdef USE_MAG
 bool gpsRescueDisableMag(void)

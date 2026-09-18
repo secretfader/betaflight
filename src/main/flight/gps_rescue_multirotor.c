@@ -41,6 +41,7 @@
 
 #include "flight/autopilot.h"
 #include "flight/failsafe.h"
+#include "flight/flight_plan_nav.h"
 #include "flight/imu.h"
 #include "flight/pid.h"
 #include "flight/position.h"
@@ -153,7 +154,7 @@ static uint16_t estimateMahToHome(void)
     if (!STATE(GPS_FIX) || !STATE(GPS_FIX_HOME)) {
         return 0;
     }
-    if (!isAmperageConfigured() || batteryConfig()->batteryCapacity == 0) {
+    if (!isAmperageConfigured() || currentBatteryProfile->batteryCapacity == 0) {
         return 0;
     }
 
@@ -191,12 +192,12 @@ static uint16_t estimateMahToHome(void)
     return (uint16_t)lrintf(fminf(mahEstimate, 65535.0f));
 }
 
-static void smartRthEvaluate(void)
+static void smartRthEvaluate(bool rescueEngaged)
 {
     if (!gpsRescueConfig()->smartRthEnabled) {
         return;
     }
-    if (!ARMING_FLAG(ARMED) || rescueState.phase != RESCUE_IDLE) {
+    if (!ARMING_FLAG(ARMED) || rescueEngaged) {
         smartRthTriggerCount = 0;
         return;
     }
@@ -227,7 +228,7 @@ static void smartRthEvaluate(void)
         return;
     }
 
-    const int32_t mahRemaining = batteryConfig()->batteryCapacity - getMAhDrawn();
+    const int32_t mahRemaining = currentBatteryProfile->batteryCapacity - getMAhDrawn();
     const uint32_t mahNeeded = (uint32_t)cachedMahToHome * (100 + gpsRescueConfig()->smartRthSafetyMargin) / 100;
 
     if (mahRemaining <= (int32_t)mahNeeded) {
@@ -237,6 +238,24 @@ static void smartRthEvaluate(void)
         }
     } else {
         smartRthTriggerCount = 0;
+    }
+}
+
+// Called by both rescue controllers once per task cycle, after sensorUpdate().
+// rescueEngaged is true whenever a rescue is actually flying, from any source.
+static void smartRthUpdate(bool rescueEngaged)
+{
+    if (!rescueEngaged && smartRthTriggered) {
+        // The rescue ended while Smart RTH still held the trigger: the pilot
+        // overrode it. Drop the trigger and hold off for the cooldown.
+        smartRthTriggered = false;
+        smartRthTriggerCount = 0;
+        smartRthOverrideCooldownEnd = millis() + SMART_RTH_COOLDOWN_MS;
+    }
+    // Evaluate on GPS updates only: the trigger threshold and the amperage
+    // filter are both tuned in GPS cycles, not task cycles.
+    if (rescueState.sensor.newGpsData) {
+        smartRthEvaluate(rescueEngaged);
     }
 }
 #endif // USE_GPS_RESCUE_SMART_RTH
@@ -685,14 +704,6 @@ rescueState.isAvailable = STATE(GPS_FIX_HOME) && rescueState.sensor.gpsHealthy &
 void gpsRescueUpdate(void) // called from core.c at TASK_GPS_RESCUE_RATE_HZ
 {
     if (!FLIGHT_MODE(GPS_RESCUE_MODE)) {
-#ifdef USE_GPS_RESCUE_SMART_RTH
-        // Detect pilot override of Smart RTH
-        if (smartRthTriggered) {
-            smartRthTriggered = false;
-            smartRthTriggerCount = 0;
-            smartRthOverrideCooldownEnd = millis() + SMART_RTH_COOLDOWN_MS;
-        }
-#endif
         rescueStop(); // sets phase to RESCUE_IDLE
     } else if (FLIGHT_MODE(GPS_RESCUE_MODE) && rescueState.phase == RESCUE_IDLE) {
         rescueStart(); // sets phase to RESCUE_INITIALIZE
@@ -700,16 +711,15 @@ void gpsRescueUpdate(void) // called from core.c at TASK_GPS_RESCUE_RATE_HZ
     sensorUpdate(); // get latest velocity to home and Altitude data, set some defaults
     checkGPSRescueIsAvailable();
     performSanityChecks();
+#ifdef USE_GPS_RESCUE_SMART_RTH
+    smartRthUpdate(rescueState.phase != RESCUE_IDLE);
+#endif
 
     static bool returnAltitudeLow = true;
 
     switch (rescueState.phase) {
     case RESCUE_IDLE:
         updateMaxAltitude();
-#ifdef USE_GPS_RESCUE_SMART_RTH
-        // Smart RTH: evaluate battery vs distance to home while idle
-        smartRthEvaluate();
-#endif
         break;
 
     case RESCUE_INITIALIZE:
@@ -841,6 +851,13 @@ void gpsRescueUpdate(void)
     sensorUpdate();
     updateMaxAltitude();
     checkGPSRescueIsAvailable();
+#ifdef USE_GPS_RESCUE_SMART_RTH
+    // A rescue plan or its descent fallback flying counts as engaged, as does a
+    // failsafe rescue, which still raises GPS_RESCUE_MODE under the plan engine.
+    smartRthUpdate(flightPlanNavIsRescuePlanActive()
+                   || flightPlanNavIsRescueDescentActive()
+                   || FLIGHT_MODE(GPS_RESCUE_MODE));
+#endif
 }
 #endif // !ENABLE_RESCUE_PLAN
 

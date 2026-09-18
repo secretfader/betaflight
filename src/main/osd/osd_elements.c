@@ -1463,7 +1463,7 @@ static void osdElementMahToHome(osdElementParms_t *element)
         tfp_sprintf(element->buff, "%c----", SYM_MAH);
         CLR_BLINK(element->item);
     } else {
-        const int32_t mahRemaining = batteryConfig()->batteryCapacity - getMAhDrawn();
+        const int32_t mahRemaining = currentBatteryProfile->batteryCapacity - getMAhDrawn();
         const uint16_t safetyMargin = gpsRescueConfig()->smartRthSafetyMargin;
         const uint32_t mahNeeded = (uint32_t)mahToHome * (100 + safetyMargin) / 100;
         if (mahRemaining <= (int32_t)mahNeeded) {

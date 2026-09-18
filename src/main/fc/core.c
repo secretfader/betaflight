@@ -1105,7 +1105,13 @@ void processRxModes(timeUs_t currentTimeUs)
     bool rescueDescentRequest = false;
     static bool rescueSwitchStaged = false;
     static bool rescueSwitchDescending = false;
-    if (ARMING_FLAG(ARMED) && IS_RC_MODE_ACTIVE(BOXGPSRESCUE) && !failsafeIsActive()) {
+    // Smart RTH engages the rescue plan exactly as the pilot's switch does.
+    const bool rescueEngageRequest = IS_RC_MODE_ACTIVE(BOXGPSRESCUE)
+#ifdef USE_GPS_RESCUE_SMART_RTH
+        || gpsRescueSmartRthTriggered()
+#endif
+        ;
+    if (ARMING_FLAG(ARMED) && rescueEngageRequest && !failsafeIsActive()) {
         if (!rescueSwitchStaged) {
             rescueSwitchStaged = flightPlanNavStageRescuePlan();
         }

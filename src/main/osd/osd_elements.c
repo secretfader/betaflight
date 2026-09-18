@@ -1455,7 +1455,7 @@ static void osdElementWpEta(osdElementParms_t *element)
 }
 #endif // ENABLE_FLIGHT_PLAN
 
-#if defined(USE_GPS_RESCUE)
+#if defined(USE_GPS_RESCUE_SMART_RTH)
 static void osdElementMahToHome(osdElementParms_t *element)
 {
     const uint16_t mahToHome = gpsRescueGetMahToHome();
@@ -1478,7 +1478,7 @@ static void osdElementMahToHome(osdElementParms_t *element)
         tfp_sprintf(element->buff, "%c%4d", SYM_MAH, mahToHome);
     }
 }
-#endif // USE_GPS_RESCUE
+#endif // USE_GPS_RESCUE_SMART_RTH
 #endif // USE_GPS
 
 #ifdef USE_GPS_LAP_TIMER
@@ -2374,7 +2374,7 @@ const osdElementDrawFn osdElementDrawFunction[OSD_ITEM_COUNT] = {
 #ifdef USE_RANGEFINDER
     [OSD_LIDAR_DIST]              = osdElementLidarDist,
 #endif
-#ifdef USE_GPS_RESCUE
+#ifdef USE_GPS_RESCUE_SMART_RTH
     [OSD_MAH_TO_HOME]             = osdElementMahToHome,
 #endif
 #if ENABLE_OSD_CUSTOM_TEXT
@@ -2432,7 +2432,7 @@ void osdAddActiveElements(void)
         osdAddActiveElement(OSD_HOME_DIR);
         osdAddActiveElement(OSD_FLIGHT_DIST);
         osdAddActiveElement(OSD_EFFICIENCY);
-#ifdef USE_GPS_RESCUE
+#ifdef USE_GPS_RESCUE_SMART_RTH
         osdAddActiveElement(OSD_MAH_TO_HOME);
 #endif
 #if ENABLE_FLIGHT_PLAN

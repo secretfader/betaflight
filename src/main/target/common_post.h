@@ -827,6 +827,9 @@ extern struct linker_symbol __fontdata_end;
 #if !defined(USE_GPS_RESCUE) && defined(USE_ACC)
 #define USE_GPS_RESCUE
 #endif
+#if !defined(USE_GPS_RESCUE_SMART_RTH) && defined(USE_GPS_RESCUE)
+#define USE_GPS_RESCUE_SMART_RTH
+#endif
 #endif // USE_GPS
 
 #if (!defined(USE_GPS_RESCUE) || !defined(USE_CMS_FAILSAFE_MENU))

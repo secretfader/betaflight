@@ -137,6 +137,7 @@ static float rescueYawRate = 0.0f;
 
 
 
+#ifdef USE_GPS_RESCUE_SMART_RTH
 static bool smartRthTriggered = false;
 static uint8_t smartRthTriggerCount = 0;
 static timeMs_t smartRthOverrideCooldownEnd = 0;
@@ -238,6 +239,7 @@ static void smartRthEvaluate(void)
         smartRthTriggerCount = 0;
     }
 }
+#endif // USE_GPS_RESCUE_SMART_RTH
 
 void gpsRescueInit(void)
 {
@@ -255,6 +257,7 @@ void gpsRescueInit(void)
     rescueState.sensor.isHeadingOK = true;
     rescueState.isOK = true;
 
+#ifdef USE_GPS_RESCUE_SMART_RTH
     // Smart RTH amperage filter - use 1Hz GPS data rate for filter interval
     const float smartRthGain = pt1FilterGain(SMART_RTH_AMPERAGE_CUTOFF_HZ, 1.0f);
     pt1FilterInit(&smartRthAmperageLpf, smartRthGain);
@@ -262,6 +265,7 @@ void gpsRescueInit(void)
     smartRthTriggerCount = 0;
     smartRthOverrideCooldownEnd = 0;
     cachedMahToHome = 0;
+#endif // USE_GPS_RESCUE_SMART_RTH
 }
 
 #if !ENABLE_RESCUE_PLAN
@@ -681,12 +685,14 @@ rescueState.isAvailable = STATE(GPS_FIX_HOME) && rescueState.sensor.gpsHealthy &
 void gpsRescueUpdate(void) // called from core.c at TASK_GPS_RESCUE_RATE_HZ
 {
     if (!FLIGHT_MODE(GPS_RESCUE_MODE)) {
+#ifdef USE_GPS_RESCUE_SMART_RTH
         // Detect pilot override of Smart RTH
         if (smartRthTriggered) {
             smartRthTriggered = false;
             smartRthTriggerCount = 0;
             smartRthOverrideCooldownEnd = millis() + SMART_RTH_COOLDOWN_MS;
         }
+#endif
         rescueStop(); // sets phase to RESCUE_IDLE
     } else if (FLIGHT_MODE(GPS_RESCUE_MODE) && rescueState.phase == RESCUE_IDLE) {
         rescueStart(); // sets phase to RESCUE_INITIALIZE
@@ -700,8 +706,10 @@ void gpsRescueUpdate(void) // called from core.c at TASK_GPS_RESCUE_RATE_HZ
     switch (rescueState.phase) {
     case RESCUE_IDLE:
         updateMaxAltitude();
+#ifdef USE_GPS_RESCUE_SMART_RTH
         // Smart RTH: evaluate battery vs distance to home while idle
         smartRthEvaluate();
+#endif
         break;
 
     case RESCUE_INITIALIZE:
@@ -861,6 +869,7 @@ bool gpsRescueIsHeadingOK(void)
     return rescueState.sensor.isHeadingOK; // when false, flashes `HEADING N/A` until IMU is oriented
 }
 
+#ifdef USE_GPS_RESCUE_SMART_RTH
 bool gpsRescueSmartRthTriggered(void)
 {
     return smartRthTriggered;
@@ -870,6 +879,7 @@ uint16_t gpsRescueGetMahToHome(void)
 {
     return cachedMahToHome;
 }
+#endif // USE_GPS_RESCUE_SMART_RTH
 
 bool gpsRescueIsOK(void)
 {

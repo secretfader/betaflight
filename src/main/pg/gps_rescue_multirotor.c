@@ -50,9 +50,11 @@ PG_RESET_TEMPLATE(gpsRescueConfig_t, gpsRescueConfig,
 
     .yawP = 20,
 
+#ifdef USE_GPS_RESCUE_SMART_RTH
     .smartRthEnabled = false,
     .smartRthSafetyMargin = 20,
     .smartRthMinHomeDist = 50,
+#endif // USE_GPS_RESCUE_SMART_RTH
 );
 
 #endif // USE_GPS_RESCUE

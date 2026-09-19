@@ -139,7 +139,19 @@ static float rescueYawRate = 0.0f;
 
 
 #ifdef USE_GPS_RESCUE_SMART_RTH
-static bool smartRthTriggered = false;
+// Smart RTH holds a request across task cycles, so it needs to tell "asked for
+// a rescue" apart from "the rescue is flying". A single flag could not: the
+// mode is asserted from the request itself, so the request looked satisfied
+// before core.c had acted on it, and unsatisfiable afterwards.
+typedef enum {
+    SMART_RTH_IDLE = 0,
+    SMART_RTH_REQUESTED,    // triggered; waiting for the rescue to start
+    SMART_RTH_ACTIVE,       // the rescue is flying
+} smartRthState_e;
+
+static smartRthState_e smartRthState = SMART_RTH_IDLE;
+static timeMs_t smartRthRequestedMs = 0;
+static bool smartRthSticksCentred = false;
 static uint8_t smartRthTriggerCount = 0;
 static timeMs_t smartRthOverrideCooldownEnd = 0;
 static uint16_t cachedMahToHome = 0;
@@ -147,6 +159,7 @@ static pt1Filter_t smartRthAmperageLpf;
 
 #define SMART_RTH_TRIGGER_THRESHOLD     5   // consecutive GPS cycles before triggering (~5s at 1Hz GPS)
 #define SMART_RTH_COOLDOWN_MS       30000   // 30s cooldown after pilot override
+#define SMART_RTH_ENGAGE_TIMEOUT_MS  1000   // give up if the rescue never starts
 #define SMART_RTH_AMPERAGE_CUTOFF_HZ  0.5f  // low-pass filter cutoff for amperage smoothing
 
 static uint16_t estimateMahToHome(void)
@@ -201,8 +214,8 @@ static void smartRthEvaluate(bool rescueEngaged)
         smartRthTriggerCount = 0;
         return;
     }
-    if (smartRthTriggered) {
-        return; // already triggered, nothing to re-evaluate
+    if (smartRthState != SMART_RTH_IDLE) {
+        return; // already requested or flying, nothing to re-evaluate
     }
 
     // Respect cooldown after pilot override
@@ -234,24 +247,67 @@ static void smartRthEvaluate(bool rescueEngaged)
     if (mahRemaining <= (int32_t)mahNeeded) {
         smartRthTriggerCount++;
         if (smartRthTriggerCount >= SMART_RTH_TRIGGER_THRESHOLD) {
-            smartRthTriggered = true;
+            smartRthState = SMART_RTH_REQUESTED;
+            smartRthRequestedMs = millis();
+            smartRthSticksCentred = false;
         }
     } else {
         smartRthTriggerCount = 0;
     }
 }
 
+// Stand down and hold off, so a cancelled rescue cannot re-trigger immediately.
+static void smartRthStandDown(void)
+{
+    smartRthState = SMART_RTH_IDLE;
+    smartRthTriggerCount = 0;
+    smartRthOverrideCooldownEnd = millis() + SMART_RTH_COOLDOWN_MS;
+}
+
 // Called by both rescue controllers once per task cycle, after sensorUpdate().
 // rescueEngaged is true whenever a rescue is actually flying, from any source.
 static void smartRthUpdate(bool rescueEngaged)
 {
-    if (!rescueEngaged && smartRthTriggered) {
-        // The rescue ended while Smart RTH still held the trigger: the pilot
-        // overrode it. Drop the trigger and hold off for the cooldown.
-        smartRthTriggered = false;
+    if (!ARMING_FLAG(ARMED)) {
+        // Hold nothing across a disarm, and do not leave a cooldown running
+        // that would block the first minute of the next flight.
+        smartRthState = SMART_RTH_IDLE;
         smartRthTriggerCount = 0;
-        smartRthOverrideCooldownEnd = millis() + SMART_RTH_COOLDOWN_MS;
+        smartRthOverrideCooldownEnd = 0;
+        return;
     }
+
+    switch (smartRthState) {
+    case SMART_RTH_IDLE:
+        break;
+
+    case SMART_RTH_REQUESTED:
+        if (rescueEngaged) {
+            smartRthState = SMART_RTH_ACTIVE;
+        } else if (cmpTimeMs(millis(), smartRthRequestedMs) >= SMART_RTH_ENGAGE_TIMEOUT_MS) {
+            // The rescue never started. Stand down rather than hold the mode
+            // asserted forever against whatever is refusing it.
+            smartRthStandDown();
+        }
+        break;
+
+    case SMART_RTH_ACTIVE:
+        // Hand control back on the same gesture and threshold that exits a
+        // failsafe GPS rescue. Unlike failsafe, Smart RTH fires while the
+        // pilot is flying, so the sticks are very likely already deflected at
+        // that moment: only count a deflection once they have been centred.
+        if (!areSticksActive(failsafeConfig()->failsafe_stick_threshold)) {
+            smartRthSticksCentred = true;
+        } else if (smartRthSticksCentred) {
+            smartRthStandDown();
+        } else if (!rescueEngaged) {
+            // The rescue ended on its own: landed, or stopped by something else.
+            smartRthState = SMART_RTH_IDLE;
+            smartRthTriggerCount = 0;
+        }
+        break;
+    }
+
     // Evaluate on GPS updates only: the trigger threshold and the amperage
     // filter are both tuned in GPS cycles, not task cycles.
     if (rescueState.sensor.newGpsData) {
@@ -280,7 +336,9 @@ void gpsRescueInit(void)
     // Smart RTH amperage filter - use 1Hz GPS data rate for filter interval
     const float smartRthGain = pt1FilterGain(SMART_RTH_AMPERAGE_CUTOFF_HZ, 1.0f);
     pt1FilterInit(&smartRthAmperageLpf, smartRthGain);
-    smartRthTriggered = false;
+    smartRthState = SMART_RTH_IDLE;
+    smartRthRequestedMs = 0;
+    smartRthSticksCentred = false;
     smartRthTriggerCount = 0;
     smartRthOverrideCooldownEnd = 0;
     cachedMahToHome = 0;
@@ -889,7 +947,7 @@ bool gpsRescueIsHeadingOK(void)
 #ifdef USE_GPS_RESCUE_SMART_RTH
 bool gpsRescueSmartRthTriggered(void)
 {
-    return smartRthTriggered;
+    return smartRthState != SMART_RTH_IDLE;
 }
 
 uint16_t gpsRescueGetMahToHome(void)

@@ -26,23 +26,7 @@
 
 #include "msp/msp.h"
 
-// Each MSP port requires state and a receive buffer, revisit this default if someone needs more than 3 MSP ports.
-//
-// Raised to 4. Three is not enough for a craft carrying a digital video link,
-// a Remote ID module and anything else: USB takes one, the air unit takes a
-// second alongside FUNCTION_VTX_MSP, and a Remote ID module polling position
-// over MSP takes the third. Every port is doing real work and none of them
-// can be given up, so a fourth device has nowhere to go.
-//
-// A fourth port costs one mspPort_t: a 192 byte receive buffer plus state,
-// about 240 bytes. It does not cost a second output buffer, because
-// mspSerialOutBuf is a single shared static rather than one per port, which
-// is what makes raising this cheap enough to do by default.
-//
-// The failure it fixes is a quiet one. isSerialConfigValid() rejects the
-// entire configuration when one port too many asks for MSP, so `serial` reads
-// back correctly in the CLI and the setting is simply gone after a save, with
-// nothing printed to say why.
+// Each MSP port requires state and a receive buffer, revisit this default if someone needs more than 4 MSP ports.
 #ifndef MAX_MSP_PORT_COUNT
 #define MAX_MSP_PORT_COUNT 4
 #endif

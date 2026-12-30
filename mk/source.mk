@@ -148,6 +148,7 @@ COMMON_SRC = \
             msp/msp.c \
             msp/msp_box.c \
             msp/msp_build_info.c \
+            msp/msp_camera.c \
             msp/msp_serial.c \
             scheduler/scheduler.c \
             sensors/adcinternal.c \

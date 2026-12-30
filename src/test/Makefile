@@ -478,6 +478,12 @@ sdcard_sdio_unittest_DEFINES := \
 		USE_SDCARD_SDIO= \
 		ENABLE_SDIO_EXTERNAL_DMA=0
 
+msp_camera_unittest_SRC := \
+		$(USER_DIR)/msp/msp_camera.c
+
+msp_camera_unittest_DEFINES := \
+		USE_MSP_CAMERA_MAILBOX=
+
 msp_serial_unittest_SRC := \
 		$(USER_DIR)/msp/msp_serial.c \
 		$(USER_DIR)/common/crc.c \

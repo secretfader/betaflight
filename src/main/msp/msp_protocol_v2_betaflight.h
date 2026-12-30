@@ -36,6 +36,11 @@
 #define MSP2_SET_BATTERY_PROFILE            0x300F
 #define MSP2_CLI_SETTING                    0x3010
 #define MSP2_CLI_SETTING_INFO               0x3011
+
+// Not upstream. Kept well clear of the numbers above. See msp_camera.h.
+#define MSP2_CAMERA_REPORT                  0x3F00
+#define MSP2_CAMERA_STATUS                  0x3F01
+#define MSP2_CAMERA_REQUEST                 0x3F02
 #define MSP2_CLI_COMMAND                    0x3012
 
 // MSP2_CLI_COMMAND response flags (byte following the u16 total-length header)

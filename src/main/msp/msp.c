@@ -112,6 +112,7 @@
 
 #include "msp/msp_box.h"
 #include "msp/msp_build_info.h"
+#include "msp/msp_camera.h"
 #include "msp/msp_protocol.h"
 #include "msp/msp_reboot.h"
 #include "msp/msp_protocol_v2_betaflight.h"
@@ -2766,6 +2767,47 @@ RAM_CODE static mspResult_e mspFcProcessOutCommandWithArg(mspDescriptor_t srcDes
         }
 
         break;
+
+#ifdef USE_MSP_CAMERA_MAILBOX
+    case MSP2_CAMERA_REPORT:
+        {
+            cameraRequest_t request;
+            const bool armed = ARMING_FLAG(ARMED);
+            if (!cameraMailboxReport(sbufPtr(src), sbufBytesRemaining(src), armed, millis(), &request)) {
+                return MSP_RESULT_ERROR;
+            }
+            sbufWriteU8(dst, armed);
+            sbufWriteU8(dst, request.id);
+            sbufWriteU8(dst, request.item);
+            sbufWriteU8(dst, request.step);
+        }
+        break;
+
+    case MSP2_CAMERA_STATUS:
+        {
+            const uint8_t *report;
+            unsigned length;
+            const unsigned wanted = sbufBytesRemaining(src) ? sbufReadU8(src) : CAMERA_REPORT_MAX;
+            sbufWriteU8(dst, cameraMailboxStatus(&report, &length, millis()));
+            sbufWriteData(dst, report, MIN(length, wanted));
+        }
+        break;
+
+    case MSP2_CAMERA_REQUEST:
+        {
+            if (sbufBytesRemaining(src) != CAMERA_REQUEST_LENGTH) {
+                return MSP_RESULT_ERROR;
+            }
+            cameraRequest_t request;
+            request.id = sbufReadU8(src);
+            request.item = sbufReadU8(src);
+            request.step = sbufReadU8(src);
+            if (!cameraMailboxRequest(&request, ARMING_FLAG(ARMED), millis())) {
+                return MSP_RESULT_ERROR;
+            }
+        }
+        break;
+#endif
 
     case MSP2_GET_TEXT:
         {
